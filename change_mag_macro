@@ -1,0 +1,73 @@
+// Twilight: 2000 - Macro to swap to the next available magazine of the same ammo type
+// Assumes magazine names follow format: "AmmoType, xx-round Mag"
+
+const token = canvas.tokens.controlled[0];
+if (!token) {
+  ui.notifications.warn("Please select your character token.");
+  return;
+}
+
+const actor = token.actor;
+if (!actor) {
+  ui.notifications.warn("Token has no actor.");
+  return;
+}
+
+// Define weapon type you're searching for (e.g., "Assault Rifle")
+const desiredWeaponType = "Assault Rifle";
+
+// Find the equipped weapon matching the desired type
+const weapon = actor.items.find(i =>
+  i.type === "weapon" &&
+  i.system.equipped &&
+  i.system.itemType?.toLowerCase() === desiredWeaponType.toLowerCase()
+);
+
+if (!weapon) {
+  ui.notifications.warn(`No equipped ${desiredWeaponType} found.`);
+  return;
+}
+
+// Get ammo type from the weapon
+const ammoType = weapon.system.ammo;
+if (!ammoType) {
+  ui.notifications.warn("Equipped weapon has no ammo type defined.");
+  return;
+}
+
+// Get current magazine ID
+const currentMagId = weapon.system.mag?.target;
+
+// Find all magazines matching the ammo type
+const mags = actor.items.filter(i =>
+  i.type === "ammunition" &&
+  i.system.itemType === ammoType &&
+  i.system.props?.magazine === true &&
+  i.system.ammo?.value > 0 &&
+  i.id !== currentMagId  // Exclude current magazine
+);
+
+if (!mags.length) {
+  ChatMessage.create({
+    content: `${actor.name} has no remaining magazines for ${ammoType}.`,
+    whisper: [game.user.id]
+  });
+  return;
+}
+
+// Get the next magazine (first one in the list)
+const nextMag = mags[0];
+
+// Update weapon to use new magazine
+await weapon.update({
+  "system.mag.target": nextMag.id
+});
+
+// Create chat message
+ChatMessage.create({
+  content: `<p><strong>${actor.name}</strong> swapped magazine on <strong>${weapon.name}</strong></p>
+    <p>New magazine: <strong>${nextMag.name}</strong> (${nextMag.system.ammo.value}/${nextMag.system.ammo.max} rounds)</p>`,
+  speaker: ChatMessage.getSpeaker({token: token})
+});
+
+ui.notifications.info(`Magazine swapped: ${nextMag.name} (${nextMag.system.ammo.value} rounds)`);
